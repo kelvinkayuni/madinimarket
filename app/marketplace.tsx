@@ -5753,7 +5753,7 @@ export default function Marketplace() {
         </>}
       </div><div className="site-header-brand-track"><a className="wordmark" href="#top" aria-label="Madinimarket home" style={getPublicHeaderBrandPositionStyle(welcomeHeroSettings)}><Image src="/madinimarket-logo.png" alt="" width={1254} height={1254} priority /><span>madini<span className="wordmark-market">market</span></span></a></div></div>
       <MineralSearchInput id="desktop-mineral-search" options={mineralSearchOptions} value={query} onChange={setQuery} placeholder="Search minerals and places" label="Search minerals and locations" shortcut />
-      {user && <div className="header-actions"><div className="user-chip" title={displayName}><span className="user-avatar">{displayName.slice(0, 2).toUpperCase()}</span><span className="user-chip-identity" data-no-translate>{displayName}</span></div><button className="text-button header-signout" type="button" onClick={() => openDialog("signout")}>Sign out</button></div>}
+      {user && <div className="header-actions"><div className="user-chip" title={displayName}><span className="user-avatar">{displayName.slice(0, 2).toUpperCase()}</span><span className="user-chip-identity" data-no-translate>{displayName}</span></div></div>}
     </header>
 
     <div className="market-content" id="top">
