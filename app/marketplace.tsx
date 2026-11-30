@@ -5489,6 +5489,7 @@ export default function Marketplace() {
             {adminSalesLedgerError && <p className="admin-ledger-error" role="alert">{adminSalesLedgerError}</p>}
             {adminSalesLedger
               ? <>
+                <section className="admin-sales-summary-panel" aria-label="Payment totals and trends">
                 <div className="admin-sales-period-grid">
                   {salesPeriods.map(({ key, label }) => <article className="admin-sales-period" key={key}>
                     <h3>{label}</h3>
@@ -5620,6 +5621,8 @@ export default function Marketplace() {
                       </p>
                     </> : <p className="admin-sales-chart-empty">No periods fall within the selected dates.</p>}
                 </section>
+                </section>
+                <div className="admin-sales-records">
                 <div className="admin-sales-view-picker">
                   <label className="field-label">View ledger records
                     <select className="text-input" value={salesLedgerView} onChange={(event) => {
@@ -5736,6 +5739,7 @@ export default function Marketplace() {
                     </div>
                   </div>
                 </>}
+                </div>
               </>
               : !adminSalesLedgerError && <p className="admin-ledger-updated">Loading verified sales…</p>}
           </section>

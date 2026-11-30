@@ -328,10 +328,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-ledger-status.is-approved { background: #e7efe6; color: #3b6146; }
 .admin-ledger-status.is-rejected { background: #f5e9e5; color: #8b4b3d; }
 .admin-ledger-empty { padding: 24px !important; color: #798278 !important; text-align: center; }
-.admin-sales-ledger { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line); }
+.admin-sales-ledger { display: flex; flex-direction: column; margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line); }
 .admin-sales-ledger > .admin-queue-heading { align-items: flex-end; }
 .admin-sales-ledger > .admin-queue-heading h2 { margin: 4px 0 0; font-family: var(--font-display), Georgia, serif; font-size: 22px; font-weight: 500; }
 .admin-sales-ledger > .admin-queue-heading > strong { min-width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid #d9e0d5; border-radius: 50%; color: #526451; font-size: 10px; }
+.admin-sales-summary-panel { order: 2; margin-top: 24px; padding: 18px; border: 3px solid #315d43; border-radius: 8px; background: #fff; }
+.admin-sales-records { order: 1; }
 .admin-sales-period-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
 .admin-sales-period { min-width: 0; padding: 12px; border: 1px solid #e1e5dd; background: #fff; }
 .admin-sales-period > h3 { margin: 0 0 12px; color: #354b39; font-size: 12px; }
@@ -407,6 +409,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-sales-pagination > div { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 760px) {
   .admin-sales-tools { grid-template-columns: 1fr; }
+  .admin-sales-summary-panel { padding: 12px; }
   .admin-sales-chart { padding: 12px; }
   .admin-sales-chart-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-sales-chart-graph { grid-template-columns: 78px minmax(0, 1fr); gap: 5px; }
