@@ -64,6 +64,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-menu-role-details summary::-webkit-details-marker { display: none; }
 .admin-menu-role-details summary::after { content: "+"; margin-left: auto; color: #748174; font-size: 16px; }
 .admin-menu-role-details[open] summary::after { content: "−"; }
+.admin-menu-settings { border-bottom: 1px solid #e8ebe5; }
+.admin-menu-settings > summary { min-height: 42px; display: flex; align-items: center; padding: 0 10px; color: #35443a; font-size: 12px; font-weight: 650; cursor: pointer; list-style: none; }
+.admin-menu-settings > summary::-webkit-details-marker { display: none; }
+.admin-menu-settings > summary::after { content: "+"; margin-left: auto; color: #748174; font-size: 16px; }
+.admin-menu-settings[open] > summary::after { content: "−"; }
+.admin-menu-settings-content > button { width: 100%; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 10px 0 20px; border: 0; background: transparent; color: #35443a; font-size: 12px; text-align: left; cursor: pointer; }
+.admin-menu-settings-content > button:hover, .admin-menu-settings-content > button.is-active { background: #f1f4ed; color: var(--forest); }
 .admin-menu-role-list { display: grid; gap: 10px; padding: 0 12px 12px; }
 .admin-menu-role-list section { display: grid; gap: 5px; }
 .admin-menu-role-list strong { color: #304b39; font-size: 11px; }
