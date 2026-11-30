@@ -23,6 +23,20 @@ export type LedgerReportTotals = {
   marketPrice: number;
 };
 
+export type SalesLedgerTrendReport = {
+  grouping: "day" | "week" | "month" | "year";
+  startDate: string;
+  endDate: string;
+  currency: "TZS" | "USD";
+  rows: {
+    period: string;
+    grossSales: number;
+    sellerAmount: number;
+    marketplaceFee: number;
+    subscriptionRevenue: number;
+  }[];
+};
+
 type SpreadsheetCell = string | number;
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -131,8 +145,129 @@ export function downloadLedgerExcel(entries: LedgerReportEntry[], totals: Ledger
   );
 }
 
+export function downloadSalesLedgerTrendExcel(report: SalesLedgerTrendReport) {
+  const headers = [
+    "Period",
+    `Gross sales (${report.currency})`,
+    `Seller amount (${report.currency})`,
+    `Madini Market fee (${report.currency})`,
+    `Seller/buyer subscriptions (${report.currency})`,
+  ];
+  const rows: SpreadsheetCell[][] = [
+    ["Seller price ledger payment trends"],
+    ["Grouping", report.grouping],
+    ["Date range", `${report.startDate} to ${report.endDate}`],
+    ["Currency", report.currency],
+    [],
+    headers,
+    ...report.rows.map((row) => [
+      row.period,
+      row.grossSales,
+      row.sellerAmount,
+      row.marketplaceFee,
+      row.subscriptionRevenue,
+    ]),
+  ];
+  const content = makeXlsx([{ name: "Payment trends", rows }]);
+  downloadBlob(
+    new Blob([content], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+    `seller-price-ledger-trends-${report.startDate}-to-${report.endDate}.xlsx`,
+  );
+}
+
 function pdfSafeText(value: string) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7E]/g, "?");
+}
+
+export function downloadSalesLedgerTrendPdf(report: SalesLedgerTrendReport) {
+  const pdf = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 28;
+  const columnWidths = [150, 140, 140, 140, 180];
+  const tableWidth = columnWidths.reduce((sum, width) => sum + width, 0);
+  const headers = [
+    "Period",
+    `Gross sales (${report.currency})`,
+    `Seller amount (${report.currency})`,
+    `Madini Market fee (${report.currency})`,
+    `Seller/buyer subscriptions (${report.currency})`,
+  ];
+  let y = margin;
+
+  const drawPageHeader = () => {
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(15);
+    pdf.text("Seller price ledger payment trends", margin, y + 15);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.text(
+      `Grouping: ${report.grouping} | Dates: ${report.startDate} to ${report.endDate} | Currency: ${report.currency}`,
+      margin,
+      y + 31,
+    );
+    y += 43;
+    pdf.setFillColor(239, 243, 236);
+    pdf.rect(margin, y, tableWidth, 27, "F");
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    let x = margin + 4;
+    headers.forEach((header, index) => {
+      pdf.text(pdf.splitTextToSize(header, columnWidths[index] - 8), x, y + 10);
+      x += columnWidths[index];
+    });
+    y += 27;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+  };
+
+  drawPageHeader();
+  report.rows.forEach((row, index) => {
+    const values = [
+      row.period,
+      formatMoney(row.grossSales, report.currency),
+      formatMoney(row.sellerAmount, report.currency),
+      formatMoney(row.marketplaceFee, report.currency),
+      formatMoney(row.subscriptionRevenue, report.currency),
+    ];
+    const cellLines = values.map((value, cellIndex) =>
+      pdf.splitTextToSize(pdfSafeText(value), columnWidths[cellIndex] - 8));
+    const lineCount = Math.max(...cellLines.map((lines) => lines.length));
+    const rowHeight = Math.max(23, lineCount * 9 + 10);
+    if (y + rowHeight > pageHeight - margin - 18) {
+      pdf.addPage();
+      y = margin;
+      drawPageHeader();
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(8);
+    }
+    if (index % 2 === 1) {
+      pdf.setFillColor(249, 250, 247);
+      pdf.rect(margin, y, tableWidth, rowHeight, "F");
+    }
+    let x = margin + 4;
+    cellLines.forEach((lines, cellIndex) => {
+      pdf.text(lines, x, y + 10);
+      x += columnWidths[cellIndex];
+    });
+    pdf.setDrawColor(229, 233, 226);
+    pdf.line(margin, y + rowHeight, margin + tableWidth, y + rowHeight);
+    y += rowHeight;
+  });
+
+  const pageCount = pdf.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    pdf.setPage(page);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(120, 128, 118);
+    pdf.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 12, { align: "right" });
+  }
+
+  downloadBlob(
+    pdf.output("blob"),
+    `seller-price-ledger-trends-${report.startDate}-to-${report.endDate}.pdf`,
+  );
 }
 
 export function downloadLedgerPdf(entries: LedgerReportEntry[], totals: LedgerReportTotals[]) {

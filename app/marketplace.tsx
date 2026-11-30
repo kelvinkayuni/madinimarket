@@ -25,6 +25,7 @@ import WelcomeHero from "./welcome-hero";
 import { getSupabaseBrowserClient, isSupabaseConfigured, SUPABASE_PASSWORD_RECOVERY_KEY, SUPABASE_PASSWORD_RECOVERY_LIFETIME } from "@/lib/supabase";
 import { clearWebsiteSessionToken, fetchWithWebsiteSession, getWebsiteSessionToken, setWebsiteSessionToken } from "@/lib/client-website-session";
 import { applyVisibleTranslations, type Language, type TranslationPair } from "@/lib/translations";
+import type { SalesLedgerTrendReport } from "@/lib/ledger-report";
 import { calculateListingPrice } from "@/lib/listing-pricing";
 import { MARKET_TIME_ZONE, type MarketHoursSchedule } from "@/lib/market-hours";
 import { isStaffPermission, STAFF_PERMISSION_OPTIONS, type StaffPermission } from "@/lib/staff-permissions";
@@ -1054,6 +1055,8 @@ export default function Marketplace() {
     bucketKey: string;
     metric: SalesLedgerChartMetric;
   } | null>(null);
+  const [salesLedgerExportBusy, setSalesLedgerExportBusy] = useState<"excel" | "pdf" | null>(null);
+  const [salesLedgerExportError, setSalesLedgerExportError] = useState("");
   const [salesLedgerSearchInput, setSalesLedgerSearchInput] = useState("");
   const [salesLedgerSearch, setSalesLedgerSearch] = useState("");
   const [salesLedgerCurrency, setSalesLedgerCurrency] = useState<"all" | Currency>("all");
@@ -1175,6 +1178,43 @@ export default function Marketplace() {
   const selectedSalesLedgerChartMetric = selectedSalesLedgerChartPoint
     ? salesLedgerChartMetrics.find((metric) => metric.key === selectedSalesLedgerChartPoint.metric)
     : undefined;
+  const salesLedgerChartRangeValid = Boolean(
+    salesLedgerChartStartDate &&
+    salesLedgerChartEndDate &&
+    salesLedgerChartStartDate <= salesLedgerChartEndDate
+  );
+  const exportSalesLedgerChart = async (format: "excel" | "pdf") => {
+    if (!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length) {
+      setSalesLedgerExportError("Choose a valid date range with chart periods before downloading.");
+      return;
+    }
+    setSalesLedgerExportBusy(format);
+    setSalesLedgerExportError("");
+    try {
+      const report: SalesLedgerTrendReport = {
+        grouping: salesLedgerChartGranularity,
+        startDate: salesLedgerChartStartDate,
+        endDate: salesLedgerChartEndDate,
+        currency: salesLedgerChartCurrency,
+        rows: salesLedgerChartBuckets.map((bucket) => ({
+          period: bucket.label,
+          grossSales: bucket.values.grossSales,
+          sellerAmount: bucket.values.sellerAmount,
+          marketplaceFee: bucket.values.marketplaceFee,
+          subscriptionRevenue: bucket.values.subscriptionRevenue,
+        })),
+      };
+      const { downloadSalesLedgerTrendExcel, downloadSalesLedgerTrendPdf } = await import("@/lib/ledger-report");
+      if (format === "excel") downloadSalesLedgerTrendExcel(report);
+      else downloadSalesLedgerTrendPdf(report);
+    } catch (error) {
+      setSalesLedgerExportError(error instanceof Error
+        ? `Could not create the ${format === "excel" ? "Excel" : "PDF"} download: ${error.message}`
+        : `Could not create the ${format === "excel" ? "Excel" : "PDF"} download.`);
+    } finally {
+      setSalesLedgerExportBusy(null);
+    }
+  };
   const salesLedgerPageCount = Math.max(1, Math.ceil(filteredSalesLedgerTransactions.length / SALES_LEDGER_PAGE_SIZE));
   const activeSalesLedgerPage = Math.min(salesLedgerPage, salesLedgerPageCount);
   const visibleSalesLedgerTransactions = filteredSalesLedgerTransactions.slice(
@@ -5469,7 +5509,27 @@ export default function Marketplace() {
                 <section className="admin-sales-chart" aria-labelledby="admin-sales-chart-heading">
                   <div className="admin-sales-chart-heading">
                     <div><span>VERIFIED PAYMENTS & SUBSCRIPTIONS</span><h3 id="admin-sales-chart-heading">Payment trends</h3></div>
-                    <span>Live with ledger updates</span>
+                    <div className="admin-sales-chart-actions">
+                      <span>Live with ledger updates</span>
+                      <div>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
+                          onClick={() => void exportSalesLedgerChart("excel")}
+                        >
+                          {salesLedgerExportBusy === "excel" ? "Preparing Excel…" : "Download Excel"}
+                        </button>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
+                          onClick={() => void exportSalesLedgerChart("pdf")}
+                        >
+                          {salesLedgerExportBusy === "pdf" ? "Preparing PDF…" : "Download PDF"}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                   <div className="admin-sales-chart-filters">
                     <label className="field-label">Group by
@@ -5501,6 +5561,7 @@ export default function Marketplace() {
                       </select>
                     </label>
                   </div>
+                  {salesLedgerExportError && <p className="admin-ledger-error" role="alert">{salesLedgerExportError}</p>}
                   <div className="admin-sales-chart-legend" aria-label="Chart series">
                     {salesLedgerChartMetrics.map((metric) => <span className={`admin-sales-chart-legend-item is-${metric.key}`} key={metric.key}>
                       <span aria-hidden="true" />{metric.label}

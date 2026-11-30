@@ -355,7 +355,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-sales-chart-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .admin-sales-chart-heading > div > span { color: #859084; font-size: 8px; font-weight: 700; }
 .admin-sales-chart-heading h3 { margin: 4px 0 0; color: #354b39; font-family: var(--font-display), Georgia, serif; font-size: 18px; font-weight: 500; }
-.admin-sales-chart-heading > span { color: #667565; font-size: 9px; }
+.admin-sales-chart-heading > span, .admin-sales-chart-actions > span { color: #667565; font-size: 9px; }
+.admin-sales-chart-actions { display: grid; justify-items: end; gap: 8px; }
+.admin-sales-chart-actions > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.admin-sales-chart-actions .button { min-height: 32px; padding: 6px 10px; font-size: 9px; }
 .admin-sales-chart-filters { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .admin-sales-chart-filters .field-label { min-width: 0; margin: 0; color: #647363; font-size: 9px; }
 .admin-sales-chart-filters .text-input { min-height: 36px; margin-top: 5px; font-size: 10px; }
@@ -1605,6 +1608,8 @@ h1, h2, h3, p { margin-top: 0; }
 @media (max-width: 650px) {
   .admin-sales-period-grid { grid-template-columns: 1fr; }
   .admin-sales-chart-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .admin-sales-chart-actions { justify-items: start; }
+  .admin-sales-chart-actions > div { justify-content: flex-start; }
   .admin-sales-chart-filters { grid-template-columns: 1fr 1fr; }
   .admin-market-days > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-market-time-fields { grid-template-columns: 1fr; }
