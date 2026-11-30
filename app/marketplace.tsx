@@ -5489,7 +5489,6 @@ export default function Marketplace() {
             {adminSalesLedgerError && <p className="admin-ledger-error" role="alert">{adminSalesLedgerError}</p>}
             {adminSalesLedger
               ? <>
-                <section className="admin-sales-summary-panel" aria-label="Payment totals and trends">
                 <div className="admin-sales-period-grid">
                   {salesPeriods.map(({ key, label }) => <article className="admin-sales-period" key={key}>
                     <h3>{label}</h3>
@@ -5507,121 +5506,6 @@ export default function Marketplace() {
                     })}
                   </article>)}
                 </div>
-                <section className="admin-sales-chart" aria-labelledby="admin-sales-chart-heading">
-                  <div className="admin-sales-chart-heading">
-                    <div><span>VERIFIED PAYMENTS & SUBSCRIPTIONS</span><h3 id="admin-sales-chart-heading">Payment trends</h3></div>
-                    <div className="admin-sales-chart-actions">
-                      <span>Live with ledger updates</span>
-                      <div>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
-                          onClick={() => void exportSalesLedgerChart("excel")}
-                        >
-                          {salesLedgerExportBusy === "excel" ? "Preparing Excel…" : "Download Excel"}
-                        </button>
-                        <button
-                          className="button button-outline"
-                          type="button"
-                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
-                          onClick={() => void exportSalesLedgerChart("pdf")}
-                        >
-                          {salesLedgerExportBusy === "pdf" ? "Preparing PDF…" : "Download PDF"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="admin-sales-chart-filters">
-                    <label className="field-label">Group by
-                      <select className="text-input" value={salesLedgerChartGranularity} onChange={(event) =>
-                        setSalesLedgerChartGranularity(event.target.value as SalesLedgerChartGranularity)
-                      }>
-                        <option value="day">Daily</option>
-                        <option value="week">Weekly</option>
-                        <option value="month">Monthly</option>
-                        <option value="year">Yearly</option>
-                      </select>
-                    </label>
-                    <label className="field-label">From
-                      <input className="text-input" type="date" value={salesLedgerChartStartDate} onChange={(event) =>
-                        setSalesLedgerChartStartDate(event.target.value)
-                      } />
-                    </label>
-                    <label className="field-label">To
-                      <input className="text-input" type="date" value={salesLedgerChartEndDate} onChange={(event) =>
-                        setSalesLedgerChartEndDate(event.target.value)
-                      } />
-                    </label>
-                    <label className="field-label">Currency
-                      <select className="text-input" value={salesLedgerChartCurrency} onChange={(event) =>
-                        setSalesLedgerChartCurrency(event.target.value as Currency)
-                      }>
-                        <option value="TZS">TZS</option>
-                        <option value="USD">USD</option>
-                      </select>
-                    </label>
-                  </div>
-                  {salesLedgerExportError && <p className="admin-ledger-error" role="alert">{salesLedgerExportError}</p>}
-                  <div className="admin-sales-chart-legend" aria-label="Chart series">
-                    {salesLedgerChartMetrics.map((metric) => <span className={`admin-sales-chart-legend-item is-${metric.key}`} key={metric.key}>
-                      <span aria-hidden="true" />{metric.label}
-                    </span>)}
-                  </div>
-                  {!salesLedgerChartStartDate || !salesLedgerChartEndDate
-                    ? <p className="admin-sales-chart-empty" role="alert">Choose both a start and end date.</p>
-                    : salesLedgerChartStartDate > salesLedgerChartEndDate
-                    ? <p className="admin-sales-chart-empty" role="alert">Choose a start date on or before the end date.</p>
-                    : salesLedgerChartBuckets.length ? <>
-                      <div className="admin-sales-chart-axis-label">Amount ({salesLedgerChartCurrency})</div>
-                      <div className="admin-sales-chart-graph" role="group" aria-label={`Grouped verified payments by ${salesLedgerChartGranularity}, ${salesLedgerChartCurrency}`}>
-                        <div className="admin-sales-chart-y-axis" aria-hidden="true">
-                          {[1, 0.75, 0.5, 0.25, 0].map((ratio) =>
-                            <span key={ratio}>{formatLedgerMoney(salesLedgerChartMax * ratio, salesLedgerChartCurrency)}</span>,
-                          )}
-                        </div>
-                        <div className="admin-sales-chart-scroll">
-                          <div
-                            className="admin-sales-chart-groups"
-                            style={{
-                              gridTemplateColumns: `repeat(${salesLedgerChartBuckets.length}, minmax(64px, 1fr))`,
-                              minWidth: Math.max(560, salesLedgerChartBuckets.length * 72),
-                            }}
-                          >
-                            {salesLedgerChartBuckets.map((bucket) => <div className="admin-sales-chart-group" key={bucket.key}>
-                              <div className="admin-sales-chart-bars">
-                                {salesLedgerChartMetrics.map((metric) => {
-                                  const value = bucket.values[metric.key];
-                                  const selected = selectedSalesLedgerChartPoint?.bucketKey === bucket.key &&
-                                    selectedSalesLedgerChartPoint.metric === metric.key;
-                                  return <button
-                                    className={`admin-sales-chart-bar is-${metric.key}${selected ? " is-selected" : ""}`}
-                                    type="button"
-                                    key={metric.key}
-                                    aria-label={`${metric.label}, ${bucket.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
-                                    aria-pressed={selected}
-                                    title={`${metric.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
-                                    onClick={() => setSelectedSalesLedgerChartPoint({ bucketKey: bucket.key, metric: metric.key })}
-                                  >
-                                    <span style={{
-                                      height: `${salesLedgerChartMax > 0 ? value / salesLedgerChartMax * 100 : 0}%`,
-                                    }} />
-                                  </button>;
-                                })}
-                              </div>
-                              <span className="admin-sales-chart-bucket-label" title={bucket.label}>{bucket.label}</span>
-                            </div>)}
-                          </div>
-                        </div>
-                      </div>
-                      <p className="admin-sales-chart-selection" aria-live="polite">
-                        {selectedSalesLedgerChartBucket && selectedSalesLedgerChartMetric
-                          ? <><strong>{selectedSalesLedgerChartBucket.label}</strong> · {selectedSalesLedgerChartMetric.label}: <strong>{formatLedgerMoney(selectedSalesLedgerChartBucket.values[selectedSalesLedgerChartMetric.key], salesLedgerChartCurrency)}</strong></>
-                          : "Select a bar to see its exact amount."}
-                      </p>
-                    </> : <p className="admin-sales-chart-empty">No periods fall within the selected dates.</p>}
-                </section>
-                </section>
                 <div className="admin-sales-records">
                 <div className="admin-sales-view-picker">
                   <label className="field-label">View ledger records
@@ -5740,6 +5624,120 @@ export default function Marketplace() {
                   </div>
                 </>}
                 </div>
+                <section className="admin-sales-chart" aria-labelledby="admin-sales-chart-heading">
+                  <div className="admin-sales-chart-heading">
+                    <div><span>VERIFIED PAYMENTS & SUBSCRIPTIONS</span><h3 id="admin-sales-chart-heading">Payment trends</h3></div>
+                    <div className="admin-sales-chart-actions">
+                      <span>Live with ledger updates</span>
+                      <div>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
+                          onClick={() => void exportSalesLedgerChart("excel")}
+                        >
+                          {salesLedgerExportBusy === "excel" ? "Preparing Excel…" : "Download Excel"}
+                        </button>
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={!salesLedgerChartRangeValid || !salesLedgerChartBuckets.length || salesLedgerExportBusy !== null}
+                          onClick={() => void exportSalesLedgerChart("pdf")}
+                        >
+                          {salesLedgerExportBusy === "pdf" ? "Preparing PDF…" : "Download PDF"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="admin-sales-chart-filters">
+                    <label className="field-label">Group by
+                      <select className="text-input" value={salesLedgerChartGranularity} onChange={(event) =>
+                        setSalesLedgerChartGranularity(event.target.value as SalesLedgerChartGranularity)
+                      }>
+                        <option value="day">Daily</option>
+                        <option value="week">Weekly</option>
+                        <option value="month">Monthly</option>
+                        <option value="year">Yearly</option>
+                      </select>
+                    </label>
+                    <label className="field-label">From
+                      <input className="text-input" type="date" value={salesLedgerChartStartDate} onChange={(event) =>
+                        setSalesLedgerChartStartDate(event.target.value)
+                      } />
+                    </label>
+                    <label className="field-label">To
+                      <input className="text-input" type="date" value={salesLedgerChartEndDate} onChange={(event) =>
+                        setSalesLedgerChartEndDate(event.target.value)
+                      } />
+                    </label>
+                    <label className="field-label">Currency
+                      <select className="text-input" value={salesLedgerChartCurrency} onChange={(event) =>
+                        setSalesLedgerChartCurrency(event.target.value as Currency)
+                      }>
+                        <option value="TZS">TZS</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                  </div>
+                  {salesLedgerExportError && <p className="admin-ledger-error" role="alert">{salesLedgerExportError}</p>}
+                  <div className="admin-sales-chart-legend" aria-label="Chart series">
+                    {salesLedgerChartMetrics.map((metric) => <span className={`admin-sales-chart-legend-item is-${metric.key}`} key={metric.key}>
+                      <span aria-hidden="true" />{metric.label}
+                    </span>)}
+                  </div>
+                  {!salesLedgerChartStartDate || !salesLedgerChartEndDate
+                    ? <p className="admin-sales-chart-empty" role="alert">Choose both a start and end date.</p>
+                    : salesLedgerChartStartDate > salesLedgerChartEndDate
+                      ? <p className="admin-sales-chart-empty" role="alert">Choose a start date on or before the end date.</p>
+                      : salesLedgerChartBuckets.length ? <>
+                        <div className="admin-sales-chart-axis-label">Amount ({salesLedgerChartCurrency})</div>
+                        <div className="admin-sales-chart-graph" role="group" aria-label={`Grouped verified payments by ${salesLedgerChartGranularity}, ${salesLedgerChartCurrency}`}>
+                          <div className="admin-sales-chart-y-axis" aria-hidden="true">
+                            {[1, 0.75, 0.5, 0.25, 0].map((ratio) =>
+                              <span key={ratio}>{formatLedgerMoney(salesLedgerChartMax * ratio, salesLedgerChartCurrency)}</span>,
+                            )}
+                          </div>
+                          <div className="admin-sales-chart-scroll">
+                            <div
+                              className="admin-sales-chart-groups"
+                              style={{
+                                gridTemplateColumns: `repeat(${salesLedgerChartBuckets.length}, minmax(64px, 1fr))`,
+                                minWidth: Math.max(560, salesLedgerChartBuckets.length * 72),
+                              }}
+                            >
+                              {salesLedgerChartBuckets.map((bucket) => <div className="admin-sales-chart-group" key={bucket.key}>
+                                <div className="admin-sales-chart-bars">
+                                  {salesLedgerChartMetrics.map((metric) => {
+                                    const value = bucket.values[metric.key];
+                                    const selected = selectedSalesLedgerChartPoint?.bucketKey === bucket.key &&
+                                      selectedSalesLedgerChartPoint.metric === metric.key;
+                                    return <button
+                                      className={`admin-sales-chart-bar is-${metric.key}${selected ? " is-selected" : ""}`}
+                                      type="button"
+                                      key={metric.key}
+                                      aria-label={`${metric.label}, ${bucket.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
+                                      aria-pressed={selected}
+                                      title={`${metric.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
+                                      onClick={() => setSelectedSalesLedgerChartPoint({ bucketKey: bucket.key, metric: metric.key })}
+                                    >
+                                      <span style={{
+                                        height: `${salesLedgerChartMax > 0 ? value / salesLedgerChartMax * 100 : 0}%`,
+                                      }} />
+                                    </button>;
+                                  })}
+                                </div>
+                                <span className="admin-sales-chart-bucket-label" title={bucket.label}>{bucket.label}</span>
+                              </div>)}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="admin-sales-chart-selection" aria-live="polite">
+                          {selectedSalesLedgerChartBucket && selectedSalesLedgerChartMetric
+                            ? <><strong>{selectedSalesLedgerChartBucket.label}</strong> · {selectedSalesLedgerChartMetric.label}: <strong>{formatLedgerMoney(selectedSalesLedgerChartBucket.values[selectedSalesLedgerChartMetric.key], salesLedgerChartCurrency)}</strong></>
+                            : "Select a bar to see its exact amount."}
+                        </p>
+                      </> : <p className="admin-sales-chart-empty">No periods fall within the selected dates.</p>}
+                </section>
               </>
               : !adminSalesLedgerError && <p className="admin-ledger-updated">Loading verified sales…</p>}
           </section>
