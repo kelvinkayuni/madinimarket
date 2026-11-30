@@ -8,6 +8,7 @@ type PeriodTotals = Record<Currency, {
   grossSales: number;
   sellerAmount: number;
   marketplaceFee: number;
+  subscriptionRevenue: number;
 }>;
 
 const TIME_ZONE = "Africa/Dar_es_Salaam";
@@ -50,8 +51,8 @@ function periodKeys(date: Date) {
 
 function emptyTotals(): PeriodTotals {
   return {
-    TZS: { transactions: 0, grossSales: 0, sellerAmount: 0, marketplaceFee: 0 },
-    USD: { transactions: 0, grossSales: 0, sellerAmount: 0, marketplaceFee: 0 },
+    TZS: { transactions: 0, grossSales: 0, sellerAmount: 0, marketplaceFee: 0, subscriptionRevenue: 0 },
+    USD: { transactions: 0, grossSales: 0, sellerAmount: 0, marketplaceFee: 0, subscriptionRevenue: 0 },
   };
 }
 
@@ -73,6 +74,31 @@ export async function GET(request: Request) {
       if (!data || data.length < PAGE_SIZE) break;
     }
 
+    const subscriptions = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await admin.from("account_subscriptions")
+        .select("id, website_user_id, months, currency, amount, status, starts_at, expires_at, paid_at")
+        .in("status", ["active", "expired"])
+        .not("paid_at", "is", null)
+        .order("paid_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      subscriptions.push(...(data ?? []));
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+
+    const accountIds = [...new Set(subscriptions.map((subscription) => subscription.website_user_id))];
+    const accounts = [];
+    for (let from = 0; from < accountIds.length; from += PAGE_SIZE) {
+      const { data, error } = await admin.from("website_accounts")
+        .select("id, display_name, username")
+        .in("id", accountIds.slice(from, from + PAGE_SIZE));
+      if (error) throw error;
+      accounts.push(...(data ?? []));
+    }
+    const accountsById = new Map(accounts.map((account) => [account.id, account]));
+
     const periods = {
       today: emptyTotals(),
       thisWeek: emptyTotals(),
@@ -81,6 +107,7 @@ export async function GET(request: Request) {
     };
     const transactions = [];
     const current = periodKeys(new Date());
+    const subscriptionTransactions = [];
     for (const order of orders) {
       if (!order.payment_verified_at) continue;
       const orderCompleted = order.payment_status === "paid" &&
@@ -125,9 +152,45 @@ export async function GET(request: Request) {
       }
     }
 
+    for (const subscription of subscriptions) {
+      if (!subscription.paid_at) continue;
+      const currency = subscription.currency as Currency;
+      if (currency !== "TZS" && currency !== "USD") {
+        throw new Error(`Invalid currency on subscription ${subscription.id}.`);
+      }
+      const amount = Number(subscription.amount);
+      if (!Number.isFinite(amount)) {
+        throw new Error(`Invalid amount on subscription ${subscription.id}.`);
+      }
+      const keys = periodKeys(new Date(subscription.paid_at));
+      const buckets = [
+        ...(keys.day === current.day ? [periods.today] : []),
+        ...(keys.week === current.week ? [periods.thisWeek] : []),
+        ...(keys.month === current.month ? [periods.thisMonth] : []),
+        ...(keys.year === current.year ? [periods.thisYear] : []),
+      ];
+      for (const bucket of buckets) {
+        bucket[currency].subscriptionRevenue += amount;
+      }
+      const account = accountsById.get(subscription.website_user_id);
+      subscriptionTransactions.push({
+        id: subscription.id,
+        displayName: account?.display_name ?? "",
+        username: account?.username ?? "",
+        months: Number(subscription.months),
+        currency,
+        amount,
+        status: subscription.status,
+        startsAt: subscription.starts_at,
+        expiresAt: subscription.expires_at,
+        paidAt: subscription.paid_at,
+      });
+    }
+
     return NextResponse.json({
       periods,
       transactions: transactions.sort((a, b) => Date.parse(b.verifiedAt) - Date.parse(a.verifiedAt)),
+      subscriptions: subscriptionTransactions,
       timeZone: TIME_ZONE,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

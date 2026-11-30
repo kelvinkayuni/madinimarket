@@ -102,10 +102,11 @@ type AccountWantedRequest = {
 type WebsiteAccount = { id: string; display_name: string; username: string; email?: string; phone?: string | null; nin?: string | null; is_active: boolean; created_at: string; bank_name: string | null; bank_account_number: string | null; bank_account_holder_name: string | null; bank_info_added_at: string | null; bank_info_edit_unlocked: boolean; listings: SubmissionCounts; buying_requests: SubmissionCounts; subscription: { months: number; starts_at: string; expires_at: string } | null };
 type SubmissionCounts = { total: number; pending: number; approved: number; rejected: number };
 type WebsiteDraft = { kind: "seller" | "buyer"; payload: Record<string, string | number>; image_path: string | null; image_url?: string; image_gallery_paths?: string[]; image_gallery_urls?: string[]; updated_at: string };
-type SalesLedgerTotals = Record<Currency, { transactions: number; grossSales: number; sellerAmount: number; marketplaceFee: number }>;
+type SalesLedgerTotals = Record<Currency, { transactions: number; grossSales: number; sellerAmount: number; marketplaceFee: number; subscriptionRevenue: number }>;
 type SalesLedgerPeriod = { today: SalesLedgerTotals; thisWeek: SalesLedgerTotals; thisMonth: SalesLedgerTotals; thisYear: SalesLedgerTotals };
 type SalesLedgerTransaction = { itemId: string; orderId: string; controlNumber: string; verifiedAt: string; mineralName: string; status: string; currency: Currency; grossSales: number; sellerAmount: number; marketplaceFee: number; feeRate: number };
-type SalesLedgerData = { periods: SalesLedgerPeriod; transactions: SalesLedgerTransaction[]; timeZone: string };
+type SalesLedgerSubscription = { id: string; displayName: string; username: string; months: number; currency: Currency; amount: number; status: "active" | "expired"; startsAt: string | null; expiresAt: string | null; paidAt: string };
+type SalesLedgerData = { periods: SalesLedgerPeriod; transactions: SalesLedgerTransaction[]; subscriptions: SalesLedgerSubscription[]; timeZone: string };
 type MineralCount = { name: string; count: number };
 type MineralDistribution = { total: number; minerals: MineralCount[] };
 type MarketplaceMineralStats = { buyerRequests: MineralDistribution; sellerListings: MineralDistribution };
@@ -803,7 +804,7 @@ async function loadAdminSalesLedger(accessToken: string): Promise<SalesLedgerDat
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "Could not load the marketplace sales ledger.");
-  if (typeof result !== "object" || result === null || !Array.isArray(result.transactions) ||
+  if (typeof result !== "object" || result === null || !Array.isArray(result.transactions) || !Array.isArray(result.subscriptions) ||
     typeof result.timeZone !== "string" || typeof result.periods !== "object" || result.periods === null) {
     throw new Error("Marketplace sales ledger data is invalid.");
   }
@@ -977,6 +978,8 @@ export default function Marketplace() {
   const [salesLedgerStatus, setSalesLedgerStatus] = useState("all");
   const [salesLedgerPeriod, setSalesLedgerPeriod] = useState<SalesLedgerPeriodFilter>("all");
   const [salesLedgerPage, setSalesLedgerPage] = useState(1);
+  const [salesLedgerView, setSalesLedgerView] = useState<"payments" | "subscriptions">("payments");
+  const [subscriptionLedgerPage, setSubscriptionLedgerPage] = useState(1);
   const [translationPairs, setTranslationPairs] = useState<TranslationPair[]>([]);
   const [pendingTranslationPhrases, setPendingTranslationPhrases] = useState<PendingTranslationPhrase[]>([]);
   const [translationForm, setTranslationForm] = useState({ english_phrase: "", swahili_phrase: "" });
@@ -1043,6 +1046,13 @@ export default function Marketplace() {
   const visibleSalesLedgerTransactions = filteredSalesLedgerTransactions.slice(
     (activeSalesLedgerPage - 1) * SALES_LEDGER_PAGE_SIZE,
     activeSalesLedgerPage * SALES_LEDGER_PAGE_SIZE,
+  );
+  const subscriptionLedgerEntries = adminSalesLedger?.subscriptions ?? [];
+  const subscriptionLedgerPageCount = Math.max(1, Math.ceil(subscriptionLedgerEntries.length / SALES_LEDGER_PAGE_SIZE));
+  const activeSubscriptionLedgerPage = Math.min(subscriptionLedgerPage, subscriptionLedgerPageCount);
+  const visibleSubscriptionLedgerEntries = subscriptionLedgerEntries.slice(
+    (activeSubscriptionLedgerPage - 1) * SALES_LEDGER_PAGE_SIZE,
+    activeSubscriptionLedgerPage * SALES_LEDGER_PAGE_SIZE,
   );
   const filteredPendingTranslationPhrases = useMemo(() => {
     const search = translationPendingSearch.trim().toLocaleLowerCase();
@@ -2582,6 +2592,11 @@ export default function Marketplace() {
         schema: "public",
         table: "marketplace_orders",
         filter: "payment_status=eq.paid",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "account_subscriptions",
       }, scheduleRefresh)
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
@@ -5311,11 +5326,24 @@ export default function Marketplace() {
                           <div><dt>Gross sales</dt><dd>{formatLedgerMoney(totals.grossSales, currency)}</dd></div>
                           <div><dt>Seller amount</dt><dd>{formatLedgerMoney(totals.sellerAmount, currency)}</dd></div>
                           <div><dt>Madinimarket fee</dt><dd>{formatLedgerMoney(totals.marketplaceFee, currency)}</dd></div>
+                          <div><dt>Seller/buyer subscriptions</dt><dd>{formatLedgerMoney(totals.subscriptionRevenue, currency)}</dd></div>
                         </dl>
                       </div>;
                     })}
                   </article>)}
                 </div>
+                <div className="admin-sales-view-picker">
+                  <label className="field-label">View ledger records
+                    <select className="text-input" value={salesLedgerView} onChange={(event) => {
+                      setSalesLedgerView(event.target.value as "payments" | "subscriptions");
+                      setSubscriptionLedgerPage(1);
+                    }}>
+                      <option value="payments">Verified marketplace payments</option>
+                      <option value="subscriptions">Seller/buyer subscriptions</option>
+                    </select>
+                  </label>
+                </div>
+                {salesLedgerView === "payments" ? <>
                 <div className="admin-sales-tools">
                   <form className="admin-sales-search" onSubmit={(event) => {
                     event.preventDefault();
@@ -5393,6 +5421,33 @@ export default function Marketplace() {
                     <button className="button button-outline" type="button" disabled={activeSalesLedgerPage >= salesLedgerPageCount} onClick={() => setSalesLedgerPage((current) => Math.min(salesLedgerPageCount, current + 1))}>Next</button>
                   </div>
                 </div>
+                </> : <>
+                  <div className="admin-queue-heading admin-subscription-ledger-heading">
+                    <div><span>PAID SUBSCRIPTION HISTORY</span><h3 id="admin-subscription-ledger-heading">Seller and buyer subscriptions</h3></div>
+                    <strong>{subscriptionLedgerEntries.length}</strong>
+                  </div>
+                  {visibleSubscriptionLedgerEntries.length ? <div className="admin-ledger-table-wrap">
+                    <table className="admin-ledger-table admin-subscription-ledger-table" aria-labelledby="admin-subscription-ledger-heading">
+                      <thead><tr><th>User</th><th>Period</th><th>Amount</th><th>Start date</th><th>End date</th><th>Paid on</th></tr></thead>
+                      <tbody>{visibleSubscriptionLedgerEntries.map((subscription) => <tr key={subscription.id}>
+                        <td>{subscription.displayName || subscription.username || "Unknown user"}{subscription.username && subscription.displayName && <small>@{subscription.username}</small>}</td>
+                        <td>{subscription.months} month{subscription.months === 1 ? "" : "s"}</td>
+                        <td>{formatLedgerMoney(subscription.amount, subscription.currency)}</td>
+                        <td>{subscription.startsAt ? new Date(subscription.startsAt).toLocaleDateString("en-GB", { timeZone: adminSalesLedger.timeZone }) : "Not recorded"}</td>
+                        <td>{subscription.expiresAt ? new Date(subscription.expiresAt).toLocaleDateString("en-GB", { timeZone: adminSalesLedger.timeZone }) : "Not recorded"}</td>
+                        <td>{new Date(subscription.paidAt).toLocaleDateString("en-GB", { timeZone: adminSalesLedger.timeZone })}</td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div> : <p className="admin-ledger-empty">No paid subscriptions have been recorded yet.</p>}
+                  <div className="admin-sales-pagination">
+                    <span>{subscriptionLedgerEntries.length ? `Showing ${(activeSubscriptionLedgerPage - 1) * SALES_LEDGER_PAGE_SIZE + 1}–${Math.min(activeSubscriptionLedgerPage * SALES_LEDGER_PAGE_SIZE, subscriptionLedgerEntries.length)} of ${subscriptionLedgerEntries.length} subscriptions` : "No paid subscriptions"}</span>
+                    <div>
+                      <button className="button button-outline" type="button" disabled={activeSubscriptionLedgerPage <= 1} onClick={() => setSubscriptionLedgerPage((current) => Math.max(1, current - 1))}>Previous</button>
+                      <span>Page {activeSubscriptionLedgerPage} of {subscriptionLedgerPageCount}</span>
+                      <button className="button button-outline" type="button" disabled={activeSubscriptionLedgerPage >= subscriptionLedgerPageCount} onClick={() => setSubscriptionLedgerPage((current) => Math.min(subscriptionLedgerPageCount, current + 1))}>Next</button>
+                    </div>
+                  </div>
+                </>}
               </>
               : !adminSalesLedgerError && <p className="admin-ledger-updated">Loading verified sales…</p>}
           </section>
