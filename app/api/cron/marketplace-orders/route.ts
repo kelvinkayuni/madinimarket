@@ -71,6 +71,14 @@ export async function GET(request: Request) {
           .maybeSingle();
         if (threadError) throw threadError;
         if (!thread) throw new Error("The private-offer thread no longer exists.");
+        if (!thread.buyer_id || !thread.seller_id) {
+          const { error: closeError } = await admin.from("marketplace_private_offers")
+            .update({ status: "closed", buyer_offer_email_claimed_at: null })
+            .eq("id", offer.id)
+            .eq("buyer_offer_email_claimed_at", claimedAt);
+          if (closeError) throw closeError;
+          continue;
+        }
 
         const { data: accounts, error: accountsError } = await admin.from("website_accounts")
           .select("id, email, username, display_name")

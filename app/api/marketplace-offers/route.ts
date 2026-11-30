@@ -92,7 +92,7 @@ export async function GET(request: Request) {
     const admin = createSupabaseAdminClient();
     const [{ data: threads, error: threadError }, { data: settings, error: settingsError }] = await Promise.all([
       admin.from("marketplace_private_offer_threads")
-        .select("id, request_id, buyer_id, seller_id, state, attempt_count, closed_at, close_reason, buyer_deleted_at, seller_deleted_at, created_at, updated_at")
+        .select("id, request_id, request_id_snapshot, buyer_id, seller_id, state, attempt_count, closed_at, close_reason, buyer_deleted_at, seller_deleted_at, created_at, updated_at")
         .or(`buyer_id.eq.${accountId},seller_id.eq.${accountId}`)
         .neq("state", "ordered")
         .order("updated_at", { ascending: false })
@@ -110,14 +110,23 @@ export async function GET(request: Request) {
     const sellerThreadIds = new Set(
       (threads ?? []).filter((thread) => thread.seller_id === accountId).map((thread) => thread.id),
     );
-    const requestIds = [...new Set((threads ?? []).map((thread) => thread.request_id))];
-    const accountIds = [...new Set((threads ?? []).flatMap((thread) => [thread.seller_id, thread.buyer_id]))];
-    const [{ data: offers, error: offerError }, { data: requests, error: requestError }, { data: accounts, error: accountError }] = await Promise.all([
+    const requestIds = [...new Set((threads ?? [])
+      .map((thread) => thread.request_id)
+      .filter((requestId): requestId is number => requestId !== null))];
+    const accountIds = [...new Set((threads ?? [])
+      .flatMap((thread) => [thread.seller_id, thread.buyer_id])
+      .filter((id): id is string => id !== null))];
+    const [{ data: offers, error: offerError }, requestsResult, { data: accounts, error: accountError }] = await Promise.all([
       admin.from("marketplace_private_offers").select("id, thread_id, attempt_number, mineral_name, listing_type, weight, unit, smallest_stone_weight, largest_stone_weight, stone_weight_unit, color, shape, quality, image_path, certificate_path, certificate_file_name, certificate_content_type, decline_reason, decline_explanation, declined_at, country, region, district, seller_amount, platform_fee_rate, platform_fee_amount, total_price, currency, status, availability_confirmed_at, checkout_deadline, created_at").in("thread_id", threadIds).order("attempt_number"),
-      admin.from("buy_requests").select("id, mineral_name, weight, unit, color, shape, quality, offer, currency, location")
-        .in("id", requestIds),
-      admin.from("website_accounts").select("id, username").in("id", accountIds),
+      requestIds.length
+        ? admin.from("buy_requests").select("id, mineral_name, weight, unit, color, shape, quality, offer, currency, location")
+          .in("id", requestIds)
+        : Promise.resolve({ data: [], error: null }),
+      accountIds.length
+        ? admin.from("website_accounts").select("id, username").in("id", accountIds)
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    const { data: requests, error: requestError } = requestsResult;
     if (offerError || requestError || accountError) throw offerError ?? requestError ?? accountError;
 
     const offerIds = (offers ?? []).map((offer) => offer.id);
@@ -184,11 +193,12 @@ export async function GET(request: Request) {
       usdEnabled: settings.usd_enabled,
       threads: visibleThreads.filter((thread) =>
         thread.buyer_id === accountId ? !thread.buyer_deleted_at : !thread.seller_deleted_at
-      ).map(({ buyer_id: buyerId, seller_id: sellerId, ...thread }) => ({
+      ).map(({ buyer_id: buyerId, seller_id: sellerId, request_id: requestId, request_id_snapshot: requestIdSnapshot, ...thread }) => ({
         ...thread,
+        request_id: requestId ?? requestIdSnapshot,
         side: buyerId === accountId ? "buyer" : "seller",
-        seller_username: usernameById.get(sellerId) ?? "Madinimarket seller",
-        request: requestById.get(thread.request_id) ?? null,
+        seller_username: sellerId ? usernameById.get(sellerId) ?? "Madinimarket seller" : "Deleted account",
+        request: requestId === null ? null : requestById.get(requestId) ?? null,
         offers: safeOffersByThread.get(thread.id) ?? [],
       })),
     });

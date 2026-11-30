@@ -77,7 +77,7 @@ export async function GET(request: Request) {
     const subscriptions = [];
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await admin.from("account_subscriptions")
-        .select("id, website_user_id, months, currency, amount, status, starts_at, expires_at, paid_at")
+        .select("id, website_user_id, account_display_name, account_username, months, currency, amount, status, starts_at, expires_at, paid_at")
         .in("status", ["active", "expired"])
         .not("paid_at", "is", null)
         .order("paid_at", { ascending: false })
@@ -88,7 +88,9 @@ export async function GET(request: Request) {
       if (!data || data.length < PAGE_SIZE) break;
     }
 
-    const accountIds = [...new Set(subscriptions.map((subscription) => subscription.website_user_id))];
+    const accountIds = [...new Set(subscriptions
+      .map((subscription) => subscription.website_user_id)
+      .filter((accountId): accountId is string => typeof accountId === "string"))];
     const accounts = [];
     for (let from = 0; from < accountIds.length; from += PAGE_SIZE) {
       const { data, error } = await admin.from("website_accounts")
@@ -172,11 +174,13 @@ export async function GET(request: Request) {
       for (const bucket of buckets) {
         bucket[currency].subscriptionRevenue += amount;
       }
-      const account = accountsById.get(subscription.website_user_id);
+      const account = subscription.website_user_id
+        ? accountsById.get(subscription.website_user_id)
+        : undefined;
       subscriptionTransactions.push({
         id: subscription.id,
-        displayName: account?.display_name ?? "",
-        username: account?.username ?? "",
+        displayName: account?.display_name ?? subscription.account_display_name ?? "",
+        username: account?.username ?? subscription.account_username ?? "",
         months: Number(subscription.months),
         currency,
         amount,
