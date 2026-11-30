@@ -107,6 +107,9 @@ type SalesLedgerPeriod = { today: SalesLedgerTotals; thisWeek: SalesLedgerTotals
 type SalesLedgerTransaction = { itemId: string; orderId: string; controlNumber: string; verifiedAt: string; mineralName: string; status: string; currency: Currency; grossSales: number; sellerAmount: number; marketplaceFee: number; feeRate: number };
 type SalesLedgerSubscription = { id: string; displayName: string; username: string; months: number; currency: Currency; amount: number; status: "active" | "expired"; startsAt: string | null; expiresAt: string | null; paidAt: string };
 type SalesLedgerData = { periods: SalesLedgerPeriod; transactions: SalesLedgerTransaction[]; subscriptions: SalesLedgerSubscription[]; timeZone: string };
+type SalesLedgerChartGranularity = "day" | "week" | "month" | "year";
+type SalesLedgerChartMetric = "grossSales" | "sellerAmount" | "marketplaceFee" | "subscriptionRevenue";
+type SalesLedgerChartBucket = { key: string; label: string; values: Record<SalesLedgerChartMetric, number> };
 type MineralCount = { name: string; count: number };
 type MineralDistribution = { total: number; minerals: MineralCount[] };
 type MarketplaceMineralStats = { buyerRequests: MineralDistribution; sellerListings: MineralDistribution };
@@ -244,6 +247,73 @@ function salesLedgerPeriodKeys(date: Date, timeZone: string) {
     month: `${values.year}-${values.month}`,
     year: values.year,
   };
+}
+function parseSalesLedgerDateKey(dateKey: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return date.toISOString().slice(0, 10) === dateKey ? date : null;
+}
+function salesLedgerChartBucketKey(dateKey: string, granularity: SalesLedgerChartGranularity) {
+  const date = parseSalesLedgerDateKey(dateKey);
+  if (!date) return null;
+  if (granularity === "week") date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  if (granularity === "month") date.setUTCDate(1);
+  if (granularity === "year") date.setUTCMonth(0, 1);
+  return date.toISOString().slice(0, 10);
+}
+function createSalesLedgerChartBuckets(
+  startDate: string,
+  endDate: string,
+  granularity: SalesLedgerChartGranularity,
+): SalesLedgerChartBucket[] {
+  const start = parseSalesLedgerDateKey(startDate);
+  const end = parseSalesLedgerDateKey(endDate);
+  if (!start || !end || startDate > endDate) return [];
+
+  if (granularity === "week") start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  if (granularity === "month") start.setUTCDate(1);
+  if (granularity === "year") start.setUTCMonth(0, 1);
+
+  const includesMultipleYears = startDate.slice(0, 4) !== endDate.slice(0, 4);
+  const buckets: SalesLedgerChartBucket[] = [];
+  for (const cursor = start; cursor <= end;) {
+    const key = cursor.toISOString().slice(0, 10);
+    let label: string;
+    if (granularity === "day") {
+      label = cursor.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        ...(includesMultipleYears ? { year: "numeric" } : {}),
+        timeZone: "UTC",
+      });
+    } else if (granularity === "week") {
+      const weekEnd = new Date(cursor);
+      weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
+      const formatWeekDate = (date: Date) => date.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      label = `${formatWeekDate(cursor)} – ${formatWeekDate(weekEnd)}`;
+    } else if (granularity === "month") {
+      label = cursor.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+    } else {
+      label = cursor.toLocaleDateString("en-GB", { year: "numeric", timeZone: "UTC" });
+    }
+
+    buckets.push({
+      key,
+      label,
+      values: { grossSales: 0, sellerAmount: 0, marketplaceFee: 0, subscriptionRevenue: 0 },
+    });
+    if (granularity === "day") cursor.setUTCDate(cursor.getUTCDate() + 1);
+    else if (granularity === "week") cursor.setUTCDate(cursor.getUTCDate() + 7);
+    else if (granularity === "month") cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCFullYear(cursor.getUTCFullYear() + 1);
+  }
+  return buckets;
 }
 const defaultMarketHours: MarketHoursSchedule = {
   openDays: [0, 1, 2, 3, 4, 5, 6],
@@ -972,6 +1042,18 @@ export default function Marketplace() {
   const accountListScrollTop = useRef<number | null>(null);
   const [adminSalesLedger, setAdminSalesLedger] = useState<SalesLedgerData | null>(null);
   const [adminSalesLedgerError, setAdminSalesLedgerError] = useState("");
+  const [salesLedgerChartGranularity, setSalesLedgerChartGranularity] = useState<SalesLedgerChartGranularity>("month");
+  const [salesLedgerChartStartDate, setSalesLedgerChartStartDate] = useState(() => {
+    const today = salesLedgerPeriodKeys(new Date(), "Africa/Dar_es_Salaam").day;
+    return `${today.slice(0, 4)}-01-01`;
+  });
+  const [salesLedgerChartEndDate, setSalesLedgerChartEndDate] = useState(() =>
+    salesLedgerPeriodKeys(new Date(), "Africa/Dar_es_Salaam").day);
+  const [salesLedgerChartCurrency, setSalesLedgerChartCurrency] = useState<Currency>("TZS");
+  const [selectedSalesLedgerChartPoint, setSelectedSalesLedgerChartPoint] = useState<{
+    bucketKey: string;
+    metric: SalesLedgerChartMetric;
+  } | null>(null);
   const [salesLedgerSearchInput, setSalesLedgerSearchInput] = useState("");
   const [salesLedgerSearch, setSalesLedgerSearch] = useState("");
   const [salesLedgerCurrency, setSalesLedgerCurrency] = useState<"all" | Currency>("all");
@@ -1041,6 +1123,58 @@ export default function Marketplace() {
       return true;
     });
   }, [adminSalesLedger, salesLedgerCurrency, salesLedgerPeriod, salesLedgerSearch, salesLedgerStatus]);
+  const salesLedgerChartBuckets = useMemo(() => {
+    if (!adminSalesLedger) return [];
+    const buckets = createSalesLedgerChartBuckets(
+      salesLedgerChartStartDate,
+      salesLedgerChartEndDate,
+      salesLedgerChartGranularity,
+    );
+    const bucketsByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+    const bucketForDate = (date: string) => {
+      const localDate = salesLedgerPeriodKeys(new Date(date), adminSalesLedger.timeZone).day;
+      if (localDate < salesLedgerChartStartDate || localDate > salesLedgerChartEndDate) return undefined;
+      const key = salesLedgerChartBucketKey(localDate, salesLedgerChartGranularity);
+      return key ? bucketsByKey.get(key) : undefined;
+    };
+
+    for (const transaction of adminSalesLedger.transactions) {
+      if (transaction.currency !== salesLedgerChartCurrency) continue;
+      const bucket = bucketForDate(transaction.verifiedAt);
+      if (!bucket) continue;
+      bucket.values.grossSales += transaction.grossSales;
+      bucket.values.sellerAmount += transaction.sellerAmount;
+      bucket.values.marketplaceFee += transaction.marketplaceFee;
+    }
+    for (const subscription of adminSalesLedger.subscriptions) {
+      if (subscription.currency !== salesLedgerChartCurrency) continue;
+      const bucket = bucketForDate(subscription.paidAt);
+      if (bucket) bucket.values.subscriptionRevenue += subscription.amount;
+    }
+    return buckets;
+  }, [
+    adminSalesLedger,
+    salesLedgerChartCurrency,
+    salesLedgerChartEndDate,
+    salesLedgerChartGranularity,
+    salesLedgerChartStartDate,
+  ]);
+  const salesLedgerChartMax = Math.max(
+    0,
+    ...salesLedgerChartBuckets.flatMap((bucket) => Object.values(bucket.values)),
+  );
+  const salesLedgerChartMetrics: { key: SalesLedgerChartMetric; label: string }[] = [
+    { key: "grossSales", label: "Gross sales" },
+    { key: "sellerAmount", label: "Seller amount" },
+    { key: "marketplaceFee", label: "Madini Market fee" },
+    { key: "subscriptionRevenue", label: "Seller/buyer subscriptions" },
+  ];
+  const selectedSalesLedgerChartBucket = selectedSalesLedgerChartPoint
+    ? salesLedgerChartBuckets.find((bucket) => bucket.key === selectedSalesLedgerChartPoint.bucketKey)
+    : undefined;
+  const selectedSalesLedgerChartMetric = selectedSalesLedgerChartPoint
+    ? salesLedgerChartMetrics.find((metric) => metric.key === selectedSalesLedgerChartPoint.metric)
+    : undefined;
   const salesLedgerPageCount = Math.max(1, Math.ceil(filteredSalesLedgerTransactions.length / SALES_LEDGER_PAGE_SIZE));
   const activeSalesLedgerPage = Math.min(salesLedgerPage, salesLedgerPageCount);
   const visibleSalesLedgerTransactions = filteredSalesLedgerTransactions.slice(
@@ -5332,6 +5466,99 @@ export default function Marketplace() {
                     })}
                   </article>)}
                 </div>
+                <section className="admin-sales-chart" aria-labelledby="admin-sales-chart-heading">
+                  <div className="admin-sales-chart-heading">
+                    <div><span>VERIFIED PAYMENTS & SUBSCRIPTIONS</span><h3 id="admin-sales-chart-heading">Payment trends</h3></div>
+                    <span>Live with ledger updates</span>
+                  </div>
+                  <div className="admin-sales-chart-filters">
+                    <label className="field-label">Group by
+                      <select className="text-input" value={salesLedgerChartGranularity} onChange={(event) =>
+                        setSalesLedgerChartGranularity(event.target.value as SalesLedgerChartGranularity)
+                      }>
+                        <option value="day">Daily</option>
+                        <option value="week">Weekly</option>
+                        <option value="month">Monthly</option>
+                        <option value="year">Yearly</option>
+                      </select>
+                    </label>
+                    <label className="field-label">From
+                      <input className="text-input" type="date" value={salesLedgerChartStartDate} onChange={(event) =>
+                        setSalesLedgerChartStartDate(event.target.value)
+                      } />
+                    </label>
+                    <label className="field-label">To
+                      <input className="text-input" type="date" value={salesLedgerChartEndDate} onChange={(event) =>
+                        setSalesLedgerChartEndDate(event.target.value)
+                      } />
+                    </label>
+                    <label className="field-label">Currency
+                      <select className="text-input" value={salesLedgerChartCurrency} onChange={(event) =>
+                        setSalesLedgerChartCurrency(event.target.value as Currency)
+                      }>
+                        <option value="TZS">TZS</option>
+                        <option value="USD">USD</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="admin-sales-chart-legend" aria-label="Chart series">
+                    {salesLedgerChartMetrics.map((metric) => <span className={`admin-sales-chart-legend-item is-${metric.key}`} key={metric.key}>
+                      <span aria-hidden="true" />{metric.label}
+                    </span>)}
+                  </div>
+                  {!salesLedgerChartStartDate || !salesLedgerChartEndDate
+                    ? <p className="admin-sales-chart-empty" role="alert">Choose both a start and end date.</p>
+                    : salesLedgerChartStartDate > salesLedgerChartEndDate
+                    ? <p className="admin-sales-chart-empty" role="alert">Choose a start date on or before the end date.</p>
+                    : salesLedgerChartBuckets.length ? <>
+                      <div className="admin-sales-chart-axis-label">Amount ({salesLedgerChartCurrency})</div>
+                      <div className="admin-sales-chart-graph" role="group" aria-label={`Grouped verified payments by ${salesLedgerChartGranularity}, ${salesLedgerChartCurrency}`}>
+                        <div className="admin-sales-chart-y-axis" aria-hidden="true">
+                          {[1, 0.75, 0.5, 0.25, 0].map((ratio) =>
+                            <span key={ratio}>{formatLedgerMoney(salesLedgerChartMax * ratio, salesLedgerChartCurrency)}</span>,
+                          )}
+                        </div>
+                        <div className="admin-sales-chart-scroll">
+                          <div
+                            className="admin-sales-chart-groups"
+                            style={{
+                              gridTemplateColumns: `repeat(${salesLedgerChartBuckets.length}, minmax(64px, 1fr))`,
+                              minWidth: Math.max(560, salesLedgerChartBuckets.length * 72),
+                            }}
+                          >
+                            {salesLedgerChartBuckets.map((bucket) => <div className="admin-sales-chart-group" key={bucket.key}>
+                              <div className="admin-sales-chart-bars">
+                                {salesLedgerChartMetrics.map((metric) => {
+                                  const value = bucket.values[metric.key];
+                                  const selected = selectedSalesLedgerChartPoint?.bucketKey === bucket.key &&
+                                    selectedSalesLedgerChartPoint.metric === metric.key;
+                                  return <button
+                                    className={`admin-sales-chart-bar is-${metric.key}${selected ? " is-selected" : ""}`}
+                                    type="button"
+                                    key={metric.key}
+                                    aria-label={`${metric.label}, ${bucket.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
+                                    aria-pressed={selected}
+                                    title={`${metric.label}: ${formatLedgerMoney(value, salesLedgerChartCurrency)}`}
+                                    onClick={() => setSelectedSalesLedgerChartPoint({ bucketKey: bucket.key, metric: metric.key })}
+                                  >
+                                    <span style={{
+                                      height: `${salesLedgerChartMax > 0 ? value / salesLedgerChartMax * 100 : 0}%`,
+                                    }} />
+                                  </button>;
+                                })}
+                              </div>
+                              <span className="admin-sales-chart-bucket-label" title={bucket.label}>{bucket.label}</span>
+                            </div>)}
+                          </div>
+                        </div>
+                      </div>
+                      <p className="admin-sales-chart-selection" aria-live="polite">
+                        {selectedSalesLedgerChartBucket && selectedSalesLedgerChartMetric
+                          ? <><strong>{selectedSalesLedgerChartBucket.label}</strong> · {selectedSalesLedgerChartMetric.label}: <strong>{formatLedgerMoney(selectedSalesLedgerChartBucket.values[selectedSalesLedgerChartMetric.key], salesLedgerChartCurrency)}</strong></>
+                          : "Select a bar to see its exact amount."}
+                      </p>
+                    </> : <p className="admin-sales-chart-empty">No periods fall within the selected dates.</p>}
+                </section>
                 <div className="admin-sales-view-picker">
                   <label className="field-label">View ledger records
                     <select className="text-input" value={salesLedgerView} onChange={(event) => {

@@ -351,6 +351,38 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-sales-currency dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 9px; }
 .admin-sales-currency dt { color: #7b847a; }
 .admin-sales-currency dd { margin: 0; color: #314d3a; font-weight: 650; text-align: right; }
+.admin-sales-chart { margin: 18px 0; padding: 16px; border: 1px solid #e1e5dd; background: #fbfcf9; }
+.admin-sales-chart-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.admin-sales-chart-heading > div > span { color: #859084; font-size: 8px; font-weight: 700; }
+.admin-sales-chart-heading h3 { margin: 4px 0 0; color: #354b39; font-family: var(--font-display), Georgia, serif; font-size: 18px; font-weight: 500; }
+.admin-sales-chart-heading > span { color: #667565; font-size: 9px; }
+.admin-sales-chart-filters { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.admin-sales-chart-filters .field-label { min-width: 0; margin: 0; color: #647363; font-size: 9px; }
+.admin-sales-chart-filters .text-input { min-height: 36px; margin-top: 5px; font-size: 10px; }
+.admin-sales-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
+.admin-sales-chart-legend-item { display: inline-flex; align-items: center; gap: 6px; color: #647363; font-size: 9px; }
+.admin-sales-chart-legend-item > span { width: 9px; height: 9px; border-radius: 2px; background: #315d43; }
+.admin-sales-chart-legend-item.is-sellerAmount > span { background: #8ca75a; }
+.admin-sales-chart-legend-item.is-marketplaceFee > span { background: #c17a4c; }
+.admin-sales-chart-legend-item.is-subscriptionRevenue > span { background: #718ba0; }
+.admin-sales-chart-axis-label { margin: 0 0 6px 94px; color: #7b847a; font-size: 9px; }
+.admin-sales-chart-graph { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: start; gap: 8px; }
+.admin-sales-chart-y-axis { height: 180px; display: flex; flex-direction: column; justify-content: space-between; padding-right: 4px; color: #7b847a; font-size: 8px; text-align: right; }
+.admin-sales-chart-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.admin-sales-chart-groups { display: grid; align-items: start; }
+.admin-sales-chart-group { min-width: 0; }
+.admin-sales-chart-bars { height: 180px; display: flex; align-items: stretch; justify-content: center; gap: 3px; padding: 0 5px; border-bottom: 1px solid #cfd7cb; background: repeating-linear-gradient(to top, #e5e9e2 0 1px, transparent 1px 25%); }
+.admin-sales-chart-bar { width: 22%; max-width: 34px; min-width: 7px; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.admin-sales-chart-bar:focus-visible { outline: 2px solid #243f2e; outline-offset: -2px; }
+.admin-sales-chart-bar > span { width: 100%; min-height: 0; border-radius: 3px 3px 0 0; background: #315d43; transition: filter .15s ease; }
+.admin-sales-chart-bar.is-sellerAmount > span { background: #8ca75a; }
+.admin-sales-chart-bar.is-marketplaceFee > span { background: #c17a4c; }
+.admin-sales-chart-bar.is-subscriptionRevenue > span { background: #718ba0; }
+.admin-sales-chart-bar:hover > span, .admin-sales-chart-bar.is-selected > span { filter: brightness(.78); }
+.admin-sales-chart-bucket-label { min-height: 34px; display: block; padding: 6px 3px 0; color: #69766a; font-size: 8px; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.admin-sales-chart-selection { min-height: 18px; margin: 10px 0 0; color: #69766a; font-size: 10px; }
+.admin-sales-chart-selection strong { color: #314d3a; }
+.admin-sales-chart-empty { margin: 0; padding: 18px; border: 1px dashed #d8ded5; color: #798278; font-size: 10px; text-align: center; }
 .admin-sales-table { min-width: 920px; }
 .admin-sales-table td:nth-last-child(-n+3) { text-align: right; }
 .admin-sales-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); align-items: end; gap: 12px; margin: 16px 0 12px; padding: 14px; border: 1px solid #e1e5dd; background: #fbfcf9; }
@@ -372,6 +404,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .admin-sales-pagination > div { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 760px) {
   .admin-sales-tools { grid-template-columns: 1fr; }
+  .admin-sales-chart { padding: 12px; }
+  .admin-sales-chart-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-sales-chart-graph { grid-template-columns: 78px minmax(0, 1fr); gap: 5px; }
+  .admin-sales-chart-axis-label { margin-left: 83px; }
+  .admin-sales-chart-y-axis { font-size: 7px; }
   .admin-sales-transaction-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; }
   .admin-sales-transaction-summary > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .admin-sales-transaction-summary > span:nth-child(3), .admin-sales-transaction-summary > span:nth-child(4) { grid-row: 3; }
@@ -1567,6 +1604,8 @@ h1, h2, h3, p { margin-top: 0; }
 }
 @media (max-width: 650px) {
   .admin-sales-period-grid { grid-template-columns: 1fr; }
+  .admin-sales-chart-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .admin-sales-chart-filters { grid-template-columns: 1fr 1fr; }
   .admin-market-days > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-market-time-fields { grid-template-columns: 1fr; }
   .admin-translation-form { grid-template-columns: 1fr; }
